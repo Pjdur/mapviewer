@@ -37,6 +37,7 @@
     <label>Building opacity: <span id="opacityVal">100</span>%
       <input type="range" id="opacity" min="20" max="100" value="100">
     </label>
+    <button id="homeBtn">🏠 Home</button>
     <button id="nightToggle">🌙 Night Mode</button>
   </div>
 
@@ -77,6 +78,23 @@
 
     let nightMode = false;
 
+    let HOME = null;
+    
+    navigator.geolocation.getCurrentPosition((pos) => {
+      HOME = [pos.coords.longitude, pos.coords.latitude];
+      const btn = document.getElementById('homeBtn');
+      btn.disabled = false;
+      btn.textContent = '🏠 Home';
+    }, () => {
+      document.getElementById('homeBtn').disabled = true;
+      document.getElementById('homeBtn').textContent = '🏠 (denied)';
+    });
+
+    document.getElementById('homeBtn').addEventListener('click', () => {
+      if (!HOME) return;
+      map.flyTo({ center: HOME, zoom: 16, pitch: 60, bearing: -15, duration: 2000 });
+    });
+    
     map.on('load', () => {
       map.addSource('openfreemap', {
         url: 'https://tiles.openfreemap.org/planet',
