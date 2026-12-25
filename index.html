@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>3D City Viewer</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link href="https://unpkg.com/maplibre-gl@6.23.0/dist/maplibre-gl.css" rel="stylesheet" />
+  <style>
+    html, body, #map { margin: 0; height: 100%; }
+    #controls {
+      position: absolute; top: 10px; right: 10px; z-index: 1;
+      background: rgba(255,255,255,0.92); padding: 12px 16px;
+      border-radius: 8px; font: 13px/1.6 system-ui;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.2); min-width: 180px;
+    }
+    #controls label { display: block; margin-top: 8px; }
+    #controls input[type=range] { width: 100%; }
+    #controls button {
+      margin-top: 10px; width: 100%; padding: 6px;
+      border: none; border-radius: 4px; cursor: pointer;
+      background: #333; color: #fff; font-size: 13px;
+    }
+    #controls button:hover { background: #555; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div id="controls">
+    <strong>3D City Viewer</strong>
+    <label>Pitch: <span id="pitchVal">60</span>°
+      <input type="range" id="pitch" min="0" max="85" value="60">
+    </label>
+    <label>Bearing: <span id="bearingVal">-15</span>°
+      <input type="range" id="bearing" min="-180" max="180" value="-15">
+    </label>
+    <label>Building opacity: <span id="opacityVal">100</span>%
+      <input type="range" id="opacity" min="20" max="100" value="100">
+    </label>
+    <button id="nightToggle">🌙 Night Mode</button>
+  </div>
+
+  <script type="module">
+    import * as maplibregl from 'https://unpkg.com/maplibre-gl@6.23.0/dist/maplibre-gl.mjs';
+
+    const map = new maplibregl.Map({
+      container: 'map',
+      style: 'https://tiles.openfreemap.org/styles/bright',
+      center: [-0.1276, 51.5074],   // Central London
+      zoom: 16,
+      pitch: 60,
+      bearing: -15,
+      antialias: true
+    });
+
+    let nightMode = false;
+
+    map.on('load', () => {
+      map.addSource('openfreemap', {
+        url: 'https://tiles.openfreemap.org/planet',
+        type: 'vector'
+      });
+
+      // Find the first symbol layer with text to insert buildings below labels
+      const layers = map.getStyle().layers;
+      let labelLayerId;
+      for (let i = 0; i < layers.length; i++) {
+        if (layers[i].type === 'symbol' && layers[i].layout['text-field']) {
+          labelLayerId = layers[i].id;
+          break;
+        }
+      }
+
+      map.addLayer({
+        id: '3d-buildings',
+        source: 'openfreemap',
+        'source-layer': 'building',
+        type: 'fill-extrusion',
+        minzoom: 14,
+        filter: ['!=', ['get', 'hide_3d'], true],
+        paint: {
+          'fill-extrusion-color': [
+            'interpolate', ['linear'], ['get', 'render_height'],
+            0, '#b0bec5',
+            50, '#78909c',
+            150, '#546e7a',
+            300, '#37474f'
+          ],
+          'fill-extrusion-height': [
+            'interpolate', ['linear'], ['zoom'],
+            14, 0,
+            15, ['get', 'render_height']
+          ],
+          'fill-extrusion-base': [
+            'interpolate', ['linear'], ['zoom'],
+            14, 0,
+            15, ['get', 'render_min_height']
+          ],
+          'fill-extrusion-opacity': 0.95
+        }
+      }, labelLayerId);
+    });
+
+    // --- Controls ---
+    const pitchSlider = document.getElementById('pitch');
+    const bearingSlider = document.getElementById('bearing');
+    const opacitySlider = document.getElementById('opacity');
+    const nightBtn = document.getElementById('nightToggle');
+
+    pitchSlider.addEventListener('input', (e) => {
+      const v = +e.target.value;
+      document.getElementById('pitchVal').textContent = v;
+      map.easeTo({ pitch: v, duration: 200 });
+    });
+
+    bearingSlider.addEventListener('input', (e) => {
+      const v = +e.target.value;
+      document.getElementById('bearingVal').textContent = v;
+      map.easeTo({ bearing: v, duration: 200 });
+    });
+
+    opacitySlider.addEventListener('input', (e) => {
+      const v = +e.target.value;
+      document.getElementById('opacityVal').textContent = v;
+      if (map.getLayer('3d-buildings')) {
+        map.setPaintProperty('3d-buildings', 'fill-extrusion-opacity', v / 100);
+      }
+    });
+
+    nightBtn.addEventListener('click', () => {
+      nightMode = !nightMode;
+      nightBtn.textContent = nightMode ? '☀️ Day Mode' : '🌙 Night Mode';
+
+      if (nightMode) {
+        map.setStyle('https://tiles.openfreemap.org/styles/dark');
+        map.once('styledata', () => {
+          if (!map.getSource('openfreemap')) {
+            map.addSource('openfreemap', {
+              url: 'https://tiles.openfreemap.org/planet',
+              type: 'vector'
+            });
+          }
+          const layers = map.getStyle().layers;
+          let labelLayerId;
+          for (let i = 0; i < layers.length; i++) {
+            if (layers[i].type === 'symbol' && layers[i].layout['text-field']) {
+              labelLayerId = layers[i].id;
+              break;
+            }
+          }
+          map.addLayer({
+            id: '3d-buildings',
+            source: 'openfreemap',
+            'source-layer': 'building',
+            type: 'fill-extrusion',
+            minzoom: 14,
+            filter: ['!=', ['get', 'hide_3d'], true],
+            paint: {
+              'fill-extrusion-color': [
+                'interpolate', ['linear'], ['get', 'render_height'],
+                0, '#1a237e',
+                50, '#0d47a1',
+                150, '#01579b',
+                300, '#006064'
+              ],
+              'fill-extrusion-height': [
+                'interpolate', ['linear'], ['zoom'],
+                14, 0, 15, ['get', 'render_height']
+              ],
+              'fill-extrusion-base': [
+                'interpolate', ['linear'], ['zoom'],
+                14, 0, 15, ['get', 'render_min_height']
+              ],
+              'fill-extrusion-opacity': opacitySlider.value / 100
+            }
+          }, labelLayerId);
+        });
+      } else {
+        map.setStyle('https://tiles.openfreemap.org/styles/bright');
+        map.once('styledata', () => {
+          if (!map.getSource('openfreemap')) {
+            map.addSource('openfreemap', {
+              url: 'https://tiles.openfreemap.org/planet',
+              type: 'vector'
+            });
+          }
+          const layers = map.getStyle().layers;
+          let labelLayerId;
+          for (let i = 0; i < layers.length; i++) {
+            if (layers[i].type === 'symbol' && layers[i].layout['text-field']) {
+              labelLayerId = layers[i].id;
+              break;
+            }
+          }
+          map.addLayer({
+            id: '3d-buildings',
+            source: 'openfreemap',
+            'source-layer': 'building',
+            type: 'fill-extrusion',
+            minzoom: 14,
+            filter: ['!=', ['get', 'hide_3d'], true],
+            paint: {
+              'fill-extrusion-color': [
+                'interpolate', ['linear'], ['get', 'render_height'],
+                0, '#b0bec5', 50, '#78909c',
+                150, '#546e7a', 300, '#37474f'
+              ],
+              'fill-extrusion-height': [
+                'interpolate', ['linear'], ['zoom'],
+                14, 0, 15, ['get', 'render_height']
+              ],
+              'fill-extrusion-base': [
+                'interpolate', ['linear'], ['zoom'],
+                14, 0, 15, ['get', 'render_min_height']
+              ],
+              'fill-extrusion-opacity': opacitySlider.value / 100
+            }
+          }, labelLayerId);
+        });
+      }
+    });
+  </script>
+</body>
+</html>
