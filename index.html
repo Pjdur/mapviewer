@@ -26,6 +26,7 @@
 <body>
   <div id="map"></div>
   <div id="controls">
+    <input type="text" id="search" placeholder="Search a place…" style="width:100%;padding:5px;border:1px solid #ccc;border-radius:4px;margin-top:4px;">
     <strong>3D City Viewer</strong>
     <label>Pitch: <span id="pitchVal">60</span>°
       <input type="range" id="pitch" min="0" max="85" value="60">
@@ -50,6 +51,28 @@
       pitch: 60,
       bearing: -15,
       antialias: true
+    });
+    
+    const searchInput = document.getElementById('search');
+    searchInput.addEventListener('keydown', async (e) => {
+      if (e.key !== 'Enter' || !searchInput.value.trim()) return;
+      try {
+        const res = await fetch(
+          `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(searchInput.value.trim())}&limit=1`
+        );
+        const data = await res.json();
+        if (data.length > 0) {
+          map.flyTo({
+            center: [+data[0].lon, +data[0].lat],
+            zoom: 16,
+            pitch: 60,
+            bearing: -15,
+            duration: 2000
+          });
+        }
+      } catch (err) {
+        console.error('Search failed:', err);
+      }
     });
 
     let nightMode = false;
